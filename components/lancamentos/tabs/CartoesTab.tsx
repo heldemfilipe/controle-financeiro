@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { CategoryBadge } from "@/components/lancamentos/CategoryBadge";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, sortByPurchaseDate } from "@/lib/utils";
 import type { CreditCard as CreditCardType, CardTransaction, Category } from "@/types";
 import type { Owner } from "@/lib/owners";
 
@@ -48,12 +48,14 @@ export function CartoesTab({
         {creditCards.map((card) => {
           const sortMode = txSort[card.id] ?? "date";
           const rawTxs = cardTxs.filter(t => t.card_id === card.id);
+          // Data é a base: nas outras ordenações desempata dentro do mesmo grupo
+          const byDate = sortByPurchaseDate(rawTxs);
           const txs = sortMode === "categoria"
-            ? [...rawTxs].sort((a, b) => (a.category ?? "").localeCompare(b.category ?? ""))
+            ? [...byDate].sort((a, b) => (a.category ?? "").localeCompare(b.category ?? ""))
             : sortMode === "parcelas"
-              ? [...rawTxs].sort((a, b) =>
+              ? [...byDate].sort((a, b) =>
                   (a.installment_total - a.installment_current) - (b.installment_total - b.installment_current))
-              : rawTxs;
+              : byDate;
           // Total líquido: despesas (negativas) − créditos (positivos)
           const total = rawTxs.reduce((s, t) => s - t.amount, 0);
           return (

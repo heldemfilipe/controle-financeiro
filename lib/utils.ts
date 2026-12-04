@@ -6,6 +6,29 @@ export function sumTransactions(txs: CardTransaction[]): number {
   return txs.reduce((s, t) => s - t.amount, 0);
 }
 
+type PurchaseDateFields = Pick<
+  CardTransaction, "month" | "year" | "installment_current" | "transaction_date" | "created_at" | "id"
+>;
+
+/** Mês (índice absoluto) da fatura em que caiu a 1ª parcela da compra */
+function purchaseMonthIndex(tx: PurchaseDateFields): number {
+  return tx.year * 12 + tx.month - 1 - (Math.max(1, tx.installment_current) - 1);
+}
+
+/**
+ * Ordena lançamentos de cartão da compra mais recente para a mais antiga.
+ * A Lançamentos não grava transaction_date, então a data da compra vem do mês da
+ * fatura menos as parcelas já pagas (ex: 10/12 em mar/26 = compra de jun/25).
+ * Empates (mesmo mês) ficam na ordem em que foram lançados, o mais novo em cima.
+ */
+export function sortByPurchaseDate<T extends PurchaseDateFields>(txs: T[]): T[] {
+  return [...txs].sort((a, b) =>
+    purchaseMonthIndex(b) - purchaseMonthIndex(a)
+    || (b.transaction_date ?? "").localeCompare(a.transaction_date ?? "")
+    || (b.created_at ?? "").localeCompare(a.created_at ?? "")
+    || b.id.localeCompare(a.id));
+}
+
 /** Conta de dízimo: marcada com is_tithe ou nomeada "dízimo"/"dizimo" (cadastro pela tela de contas) */
 export function isTitheBill(bill: Pick<FixedBill, "name" | "is_tithe">): boolean {
   return !!bill.is_tithe || /d[ií]zimo/i.test(bill.name);

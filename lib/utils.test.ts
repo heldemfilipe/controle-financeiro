@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   capitalizeWords, computeInstallment, getLocalDateString, isBillActiveInMonth,
-  isSourceActiveInMonth, normalizeText, resolveSourceAmount, sumTransactions,
+  isSourceActiveInMonth, normalizeText, resolveSourceAmount, sortByPurchaseDate, sumTransactions,
 } from "./utils";
 import type { CardTransaction, FixedBill, IncomeSource, IncomeSourceAmount } from "@/types";
 
@@ -142,5 +142,45 @@ describe("resolveSourceAmount", () => {
 
   it("antes da primeira vigência usa o valor base", () => {
     expect(resolveSourceAmount(source(), 1, 2026, amounts)).toBe(1000);
+  });
+});
+
+describe("sortByPurchaseDate", () => {
+  const tx = (id: string, patch: Partial<CardTransaction>) => ({
+    id, month: 3, year: 2026, installment_current: 1, transaction_date: null,
+    created_at: "2026-03-01T00:00:00Z", ...patch,
+  }) as CardTransaction;
+
+  it("coloca compras novas em cima e parcelamentos antigos embaixo", () => {
+    const txs = [
+      tx("antiga", { installment_current: 10 }),             // compra de jun/25
+      tx("nova", { installment_current: 1 }),                // compra de mar/26
+      tx("media", { installment_current: 3 }),               // compra de jan/26
+    ];
+    expect(sortByPurchaseDate(txs).map(t => t.id)).toEqual(["nova", "media", "antiga"]);
+  });
+
+  it("considera a virada de ano", () => {
+    const txs = [
+      tx("dez25", { month: 1, installment_current: 2 }),
+      tx("jan26", { month: 1, installment_current: 1 }),
+      tx("nov25", { month: 2, installment_current: 4 }),
+    ];
+    expect(sortByPurchaseDate(txs).map(t => t.id)).toEqual(["jan26", "dez25", "nov25"]);
+  });
+
+  it("no mesmo mês, o lançado por último fica em cima", () => {
+    const txs = [
+      tx("primeiro", { created_at: "2026-03-01T10:00:00Z" }),
+      tx("ultimo", { created_at: "2026-03-05T10:00:00Z" }),
+      tx("meio", { created_at: "2026-03-02T10:00:00Z" }),
+    ];
+    expect(sortByPurchaseDate(txs).map(t => t.id)).toEqual(["ultimo", "meio", "primeiro"]);
+  });
+
+  it("não altera o array original", () => {
+    const txs = [tx("a", { installment_current: 2 }), tx("b", {})];
+    sortByPurchaseDate(txs);
+    expect(txs.map(t => t.id)).toEqual(["a", "b"]);
   });
 });
